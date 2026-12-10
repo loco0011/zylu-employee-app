@@ -17,6 +17,7 @@ class DirectoryController extends ChangeNotifier {
   EmployeeQuery _query = const EmployeeQuery();
   List<Employee> _employees = const [];
   EmployeeStats _stats = EmployeeStats.empty;
+  bool _statsLoaded = false;
   LoadState _state = LoadState.loading;
   String? _error;
   bool _filtersOpen = false;
@@ -34,19 +35,34 @@ class DirectoryController extends ChangeNotifier {
       _query.status != StatusFilter.all ||
       _query.department != null;
 
-  Future<void> load() async {
+  /// Full reload: the list AND the company-wide stats (first load, refresh,
+  /// pull-to-refresh, Retry).
+  Future<void> load() => _fetch(withStats: true);
+
+  /// The stats (total / active / inactive / 5+ yrs) are the same whatever
+  /// filter is chosen, so a filter or search change refetches only the list:
+  /// one request instead of two. Stats are still fetched if they never
+  /// loaded (e.g. the first load failed).
+  Future<void> _reloadList() => _fetch(withStats: !_statsLoaded);
+
+  Future<void> _fetch({required bool withStats}) async {
     final id = ++_requestId;
     _state = LoadState.loading;
     _error = null;
     notifyListeners();
     try {
-      final results = await Future.wait([
+      // In parallel. Future.wait rethrows the original error, so the
+      // friendly ApiException message reaches the error panel unchanged.
+      final results = await Future.wait<Object>([
         _api.fetchEmployees(_query),
-        _api.fetchStats(),
+        if (withStats) _api.fetchStats(),
       ]);
       if (id != _requestId) return;
       _employees = results[0] as List<Employee>;
-      _stats = results[1] as EmployeeStats;
+      if (withStats) {
+        _stats = results[1] as EmployeeStats;
+        _statsLoaded = true;
+      }
       _state = LoadState.ready;
     } catch (e) {
       if (id != _requestId) return;
@@ -64,7 +80,7 @@ class DirectoryController extends ChangeNotifier {
   void setSearch(String value) {
     _query = _query.copyWith(search: value);
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 350), load);
+    _debounce = Timer(const Duration(milliseconds: 350), _reloadList);
   }
 
   void setStatus(StatusFilter status) =>
@@ -83,7 +99,7 @@ class DirectoryController extends ChangeNotifier {
   void _apply(EmployeeQuery q) {
     _debounce?.cancel();
     _query = q;
-    load();
+    _reloadList();
   }
 
   @override

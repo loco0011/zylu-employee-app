@@ -315,6 +315,16 @@ Employee / EmployeeStats (plain Dart models with fromJson)
 - **Errors are readable.** If the server isn't running, the app says *"Cannot reach the API at … Is the Laravel server running?"* and offers *Retry*.
 - **Config.** `AppConfig.apiBaseUrl` reads `--dart-define=API_BASE_URL`, otherwise picks `10.0.2.2` on Android and `127.0.0.1` everywhere else.
 
+### Frontend performance
+
+| What | Why | Proof |
+|---|---|---|
+| **Stats fetched once**, not on every filter change | the totals (18 / 14 / 4 / 7) are company-wide and don't depend on filters; a filter change now sends **1 request instead of 2**; refresh, pull-to-refresh and Retry still reload both | widget test counts the HTTP requests |
+| **Live blur only where content passes behind** (top bar, detail sheet) | `BackdropFilter` is Flutter's most expensive effect and re-runs while scrolling; over the smooth gradient a plain translucent fill looks the same, so cards, stat tiles and panels use a plain fill (about 25 blurs → 1) | widget test: exactly one `BackdropFilter` on screen |
+| **Background cached** in a `RepaintBoundary` | the 70 px blurred colour blobs are painted once and reused instead of redrawn when the list rebuilds | |
+| **Lazy list** | `SliverList.builder` only builds the rows on screen | |
+| **Debounced search + stale-response guard** | one request per pause in typing; slow old answers are dropped | |
+
 ### How the green card is drawn (`widgets/employee_card.dart`)
 
 ```dart
@@ -342,7 +352,7 @@ Modern **frosted-glass** look, styled after the Aumbram reference site:
 | Token | Value |
 |---|---|
 | Background | warm gradient peach → coral → lavender → lilac, with blurred colour blobs |
-| Panels | white 55% fill, white hairline border, 18 px backdrop blur |
+| Panels | white 55% fill, white hairline border; a real 18 px backdrop blur only on the top bar and detail sheet (see Frontend performance) |
 | Headings / body | **Quicksand** (bold) / **Inter**, via `google_fonts` |
 | Primary | black `#121515` and indigo `#3730A3` pill buttons |
 | Success / highlight | green `#18A743` |
@@ -386,6 +396,9 @@ Tests use an in-memory SQLite database (`phpunit.xml`), so your demo data is nev
 | `non-highlighted employee is not green` | **AC7**: no green, no badge |
 | `screen lists all employees from the API at 1300 / 800 / 360 px` | full screen with a mocked HTTP client; **AC9**: no layout overflow on desktop, tablet or phone |
 | `shows error panel with retry when API fails` | **AC8** |
+| `screen survives a 0 px wide first frame` | Android first-frame crash regression |
+| `a filter change refetches only the list, not the stats` | 1 request per filter change; refresh reloads both |
+| `only the top bar uses a live blur, not every card` | no per-card `BackdropFilter` |
 
 ---
 

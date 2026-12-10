@@ -242,6 +242,13 @@ class EmployeeApiTest extends TestCase
         $this->assertSame([$e->id], $design->employees()->pluck('id')->all());
     }
 
+    public function test_root_url_points_to_the_api(): void
+    {
+        $this->getJson('/')
+            ->assertOk()
+            ->assertJsonPath('endpoints.0', '/api/employees');
+    }
+
     public function test_cors_allows_flutter_web(): void
     {
         $this->getJson('/api/employees', ['Origin' => 'http://localhost:5555'])

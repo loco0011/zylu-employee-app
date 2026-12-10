@@ -31,6 +31,7 @@ class _EmployeeDetail extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Glass(
         radius: AppRadii.panel,
+        blur: Glass.overlayBlur,
         fill: const Color(0xE6FFFFFF),
         border: e.isHighlighted ? AppColors.green : AppColors.glassBorder,
         borderWidth: e.isHighlighted ? 2 : 1,

@@ -197,6 +197,7 @@ class _TopBar extends StatelessWidget {
     final c = controller;
     return Glass(
       radius: AppRadii.pill,
+      blur: Glass.overlayBlur,
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
       child: Row(
         children: [

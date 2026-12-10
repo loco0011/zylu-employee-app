@@ -146,7 +146,7 @@ One employee in the same shape (`{ "data": {...} }`). **404** if not found.
 
 ### 6.3 Visual style
 
-Warm coral → lavender gradient backdrop with soft blurred colour blobs, frosted-glass panels (white 45–60% fill, white hairline border, backdrop blur), Quicksand headings with Inter body text, black and indigo (#3730A3) pill buttons, green (#18A743) success, yellow (#FFE300) accent, large radii (20–32 px).
+Warm coral → lavender gradient backdrop with soft blurred colour blobs, glass panels (white 45–60% fill, white hairline border; a live backdrop blur only on overlays: the top bar and detail sheet), Quicksand headings with Inter body text, black and indigo (#3730A3) pill buttons, green (#18A743) success, yellow (#FFE300) accent, large radii (20–32 px).
 
 ### 6.4 Configuration
 
@@ -166,7 +166,7 @@ lib/
   screens/directory_screen.dart
 ```
 
-Filters are sent to the API (server-side filtering), with search debounced by 350 ms.
+Filters are sent to the API (server-side filtering), with search debounced by 350 ms. A filter or search change refetches only the list; the company-wide stats are fetched on first load and on refresh/Retry.
 
 ## 7. Acceptance criteria
 

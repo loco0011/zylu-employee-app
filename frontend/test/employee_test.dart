@@ -195,4 +195,76 @@ void main() {
     expect(find.text('Could not load employees'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
+
+  group('performance', () {
+    late List<String> paths;
+
+    MockClient countingClient() {
+      paths = [];
+      return MockClient((req) async {
+        paths.add(req.url.path);
+        if (req.url.path.endsWith('/stats')) {
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'total': 2,
+                'active': 1,
+                'inactive': 1,
+                'highlighted': 1,
+                'departments': ['Engineering'],
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'data': [
+              _json(id: 1, name: 'Veteran Vee'),
+              _json(id: 2, name: 'Newbie Nia', highlighted: false),
+            ],
+            'meta': {'count': 2},
+          }),
+          200,
+        );
+      });
+    }
+
+    Future<void> pumpScreen(WidgetTester t) async {
+      t.view.physicalSize = const Size(1300, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          home: DirectoryScreen(
+            api: EmployeeApi(client: countingClient(), baseUrl: 'http://t/api'),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('a filter change refetches only the list, not the stats', (
+      t,
+    ) async {
+      await pumpScreen(t);
+      expect(paths, ['/api/employees', '/api/employees/stats']);
+
+      paths.clear();
+      await t.tap(find.text('Active 5+ yrs')); // stat tile → 5+ filter
+      await t.pumpAndSettle();
+      expect(paths, ['/api/employees']); // 1 request, not 2
+
+      paths.clear();
+      await t.tap(find.byTooltip('Refresh')); // explicit refresh = full reload
+      await t.pumpAndSettle();
+      expect(paths, ['/api/employees', '/api/employees/stats']);
+    });
+
+    testWidgets('only the top bar uses a live blur, not every card', (t) async {
+      await pumpScreen(t);
+      expect(find.byType(EmployeeCard), findsNWidgets(2));
+      expect(find.byType(BackdropFilter), findsOneWidget); // the top bar
+    });
+  });
 }

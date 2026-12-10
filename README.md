@@ -356,7 +356,7 @@ Tests use an in-memory SQLite database (`phpunit.xml`), so your demo data is nev
 | `query maps the 5+ filter to highlighted=1` | URL building |
 | `highlighted employee is green with a badge` | **AC7**: green fill, green border, badge present |
 | `non-highlighted employee is not green` | **AC7**: no green, no badge |
-| `screen lists all employees from the API` | full screen with a mocked HTTP client |
+| `screen lists all employees from the API at 1300 / 800 / 360 px` | full screen with a mocked HTTP client; **AC9**: no layout overflow on desktop, tablet or phone |
 | `shows error panel with retry when API fails` | **AC8** |
 
 ---

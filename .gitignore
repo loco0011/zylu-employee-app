@@ -1,0 +1,5 @@
+# Root-level safety net (backend/ and frontend/ have their own .gitignore)
+.env
+*.sqlite
+.claude/
+.mcp.json

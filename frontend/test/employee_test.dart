@@ -89,8 +89,50 @@ void main() {
     });
   });
 
+  // Android lays out its very first frame at 0 px wide. The stat bar used to
+  // compute a negative tile width there and crash. Only "no crash" matters here.
+  testWidgets('screen survives a 0 px wide first frame', (t) async {
+    t.view.physicalSize = const Size(0, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final client = MockClient(
+      (req) async => http.Response(
+        jsonEncode(
+          req.url.path.endsWith('/stats')
+              ? {
+                  'data': {
+                    'total': 0,
+                    'active': 0,
+                    'inactive': 0,
+                    'highlighted': 0,
+                    'departments': <String>[],
+                  },
+                }
+              : {
+                  'data': [],
+                  'meta': {'count': 0},
+                },
+        ),
+        200,
+      ),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: DirectoryScreen(
+          api: EmployeeApi(client: client, baseUrl: 'http://test/api'),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+
   // AC9: desktop, tablet and a 360 px phone. Any overflow fails the test.
-  for (final size in const [Size(1300, 1400), Size(800, 1200), Size(360, 800)])
+  for (final size in const [
+    Size(1300, 1400),
+    Size(800, 1200),
+    Size(360, 800),
+  ]) {
     testWidgets('screen lists all employees from the API at '
         '${size.width.toInt()} px (AC1, AC7, AC9)', (t) async {
       t.view.physicalSize = size;
@@ -138,6 +180,7 @@ void main() {
       expect(find.text('2 employees'), findsOneWidget);
       expect(find.byKey(const ValueKey('veteran-badge')), findsOneWidget);
     });
+  }
 
   testWidgets('shows error panel with retry when API fails (AC8)', (t) async {
     final client = MockClient((_) async => http.Response('boom', 500));

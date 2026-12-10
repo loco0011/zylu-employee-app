@@ -45,7 +45,11 @@ class StatBar extends StatelessWidget {
       builder: (context, c) {
         final perRow = c.maxWidth < 560 ? 2 : 4;
         const gap = 10.0;
-        final w = (c.maxWidth - gap * (perRow - 1)) / perRow;
+        // Android's first frame can be 0 px wide: never go negative.
+        // floor() keeps rounding from pushing the last tile to a new row.
+        final w = ((c.maxWidth - gap * (perRow - 1)) / perRow)
+            .floorToDouble()
+            .clamp(0.0, double.infinity);
         return Wrap(
           spacing: gap,
           runSpacing: gap,

@@ -2,15 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\Department;
 use App\Models\Employee;
 use Database\Seeders\EmployeeSeeder;
+use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * Acceptance criteria AC1–AC6 from SPEC.md §7.
+ * Acceptance criteria AC1–AC6 and AC10 from SPEC.md §7.
  */
 class EmployeeApiTest extends TestCase
 {
@@ -112,9 +115,9 @@ class EmployeeApiTest extends TestCase
     // AC4
     public function test_status_department_search_and_sort(): void
     {
-        Employee::factory()->create(['name' => 'Zara Old', 'department' => 'Design', 'joining_date' => '2010-01-01']);
-        Employee::factory()->create(['name' => 'Adam New', 'department' => 'Engineering', 'joining_date' => '2025-01-01']);
-        Employee::factory()->inactive()->create(['name' => 'Mia Gone', 'department' => 'Design', 'designation' => 'Illustrator']);
+        Employee::factory()->inDepartment('Design')->create(['name' => 'Zara Old', 'joining_date' => '2010-01-01']);
+        Employee::factory()->inDepartment('Engineering')->create(['name' => 'Adam New', 'joining_date' => '2025-01-01']);
+        Employee::factory()->inDepartment('Design')->inactive()->create(['name' => 'Mia Gone', 'designation' => 'Illustrator']);
 
         $this->getJson('/api/employees?status=active')->assertJsonCount(2, 'data');
         $this->getJson('/api/employees?status=inactive')
@@ -163,6 +166,80 @@ class EmployeeApiTest extends TestCase
         $this->getJson("/api/employees/{$e->id}")
             ->assertJsonPath('data.tenure_label', '6 yrs 4 mos')
             ->assertJsonPath('data.years_of_service', 6.3);
+    }
+
+    // ---- AC10: ORM / performance -------------------------------------------
+
+    /** Counts the SQL queries an HTTP call runs. */
+    private function queriesFor(string $uri): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson($uri)->assertOk();
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $count;
+    }
+
+    public function test_list_has_no_n_plus_one(): void
+    {
+        foreach (['A', 'B', 'C', 'D', 'E'] as $dept) {
+            Employee::factory()->count(2)->inDepartment($dept)->create();
+        }
+        $few = $this->queriesFor('/api/employees');
+
+        foreach (['F', 'G', 'H', 'I', 'J'] as $dept) {
+            Employee::factory()->count(8)->inDepartment($dept)->create();
+        }
+        $many = $this->queriesFor('/api/employees');
+
+        // 1 query for employees + 1 eager load for departments, 10 or 50 rows alike.
+        $this->assertSame(2, $few);
+        $this->assertSame(2, $many);
+        $this->getJson('/api/employees')->assertJsonCount(50, 'data');
+    }
+
+    public function test_filters_do_not_add_queries(): void
+    {
+        $this->seed(EmployeeSeeder::class);
+
+        $this->assertSame(2, $this->queriesFor('/api/employees?department=Engineering&status=active&search=a&sort=tenure'));
+        $this->assertSame(2, $this->queriesFor('/api/employees?highlighted=1'));
+    }
+
+    public function test_show_and_stats_query_counts(): void
+    {
+        $this->seed(EmployeeSeeder::class);
+
+        $this->assertSame(2, $this->queriesFor('/api/employees/1'));   // binding + department
+        $this->assertSame(2, $this->queriesFor('/api/employees/stats')); // aggregate + names
+    }
+
+    public function test_stats_on_empty_database(): void
+    {
+        $this->getJson('/api/employees/stats')
+            ->assertOk()
+            ->assertExactJson(['data' => [
+                'total' => 0, 'active' => 0, 'inactive' => 0, 'highlighted' => 0, 'departments' => [],
+            ]]);
+    }
+
+    public function test_lazy_loading_is_an_error_outside_production(): void
+    {
+        Employee::factory()->count(2)->create();
+
+        $this->expectException(LazyLoadingViolationException::class);
+        Employee::all()->each(fn (Employee $e) => $e->department->name); // the N+1 pattern
+    }
+
+    public function test_department_relations(): void
+    {
+        $e = Employee::factory()->inDepartment('Design')->create();
+
+        $design = Department::where('name', 'Design')->first();
+        $this->assertTrue($e->department()->first()->is($design));
+        $this->assertSame([$e->id], $design->employees()->pluck('id')->all());
     }
 
     public function test_cors_allows_flutter_web(): void

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Department;
 use App\Models\Employee;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Carbon;
@@ -20,10 +21,20 @@ class EmployeeFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'designation' => fake()->randomElement(['Engineer', 'Designer', 'Analyst', 'Manager']),
-            'department' => fake()->randomElement(['Engineering', 'Design', 'Finance', 'People']),
+            // Reuse a few named departments instead of one new row per employee.
+            'department_id' => fn () => Department::firstOrCreate([
+                'name' => fake()->randomElement(['Engineering', 'Design', 'Finance', 'People']),
+            ])->id,
             'joining_date' => fake()->dateTimeBetween('-12 years', '-1 month')->format('Y-m-d'),
             'is_active' => true,
         ];
+    }
+
+    public function inDepartment(string $name): static
+    {
+        return $this->state(fn () => [
+            'department_id' => Department::firstOrCreate(['name' => $name])->id,
+        ]);
     }
 
     public function inactive(): static

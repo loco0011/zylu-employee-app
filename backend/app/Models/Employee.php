@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
@@ -13,13 +15,14 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $email
  * @property string $designation
- * @property string $department
+ * @property int $department_id
+ * @property-read Department $department
  * @property Carbon $joining_date
  * @property bool $is_active
  */
 class Employee extends Model
 {
-    /** @use HasFactory<\Database\Factories\EmployeeFactory> */
+    /** @use HasFactory<EmployeeFactory> */
     use HasFactory;
 
     /** SPEC §3: "more than 5 years". */
@@ -30,7 +33,7 @@ class Employee extends Model
         'name',
         'email',
         'designation',
-        'department',
+        'department_id',
         'joining_date',
         'is_active',
     ];
@@ -41,6 +44,17 @@ class Employee extends Model
             'joining_date' => 'date',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Always eager-load this (`with('department:id,name')`); strict mode
+     * (AppServiceProvider) turns an accidental lazy load into an error.
+     *
+     * @return BelongsTo<Department, $this>
+     */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
     }
 
     /**
@@ -66,8 +80,12 @@ class Employee extends Model
     /** Same rule as a query, so filtering and counting agree with isHighlighted(). */
     public function scopeHighlighted(Builder $query): Builder
     {
+        // Plain comparison (not whereDate) so the (is_active, joining_date)
+        // index is used; whereDate wraps the column in a function on SQLite.
+        // Correct for DATE columns and for SQLite's 'Y-m-d 00:00:00' strings:
+        // '2021-12-10 00:00:00' < '2021-12-10' is false (exact anniversary).
         return $query->where('is_active', true)
-            ->whereDate('joining_date', '<', self::highlightCutoff()->toDateString());
+            ->where('joining_date', '<', self::highlightCutoff()->toDateString());
     }
 
     /** Fractional years of service, e.g. 6.4. */

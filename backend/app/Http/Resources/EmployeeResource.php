@@ -21,7 +21,8 @@ class EmployeeResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'designation' => $this->designation,
-            'department' => $this->department,
+            // Eager-loaded by the controller; under strict mode a lazy load here would throw.
+            'department' => $this->department->name,
             'joining_date' => $this->joining_date->toDateString(),
             'is_active' => $this->is_active,
             'years_of_service' => $this->yearsOfService(),

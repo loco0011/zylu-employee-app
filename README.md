@@ -102,17 +102,20 @@ zylu-employee-app/
 │
 ├── backend/                        ← Laravel 13 API
 │   ├── app/
-│   │   ├── Models/Employee.php                 ★ business rule: isHighlighted() + scopeHighlighted()
-│   │   ├── Http/Controllers/Api/EmployeeController.php   index / show / stats
+│   │   ├── Models/Employee.php                 ★ business rule: isHighlighted() + scopeHighlighted(); belongsTo Department
+│   │   ├── Models/Department.php               hasMany Employee
+│   │   ├── Providers/AppServiceProvider.php    Model::shouldBeStrict() (lazy loading = error)
+│   │   ├── Http/Controllers/Api/EmployeeController.php   index / show / stats (eager loading, 2 queries each)
 │   │   ├── Http/Requests/ListEmployeesRequest.php        query validation (→ 422)
 │   │   └── Http/Resources/EmployeeResource.php           JSON shape of one employee
 │   ├── bootstrap/app.php           registers routes/api.php (+ JSON errors for /api/*)
 │   ├── routes/api.php              GET /api/employees, /stats, /{id}
 │   ├── database/
 │   │   ├── migrations/2026_12_11_000000_create_employees_table.php
-│   │   ├── factories/EmployeeFactory.php       for tests
+│   │   ├── migrations/2026_12_11_000001_normalize_departments.php   departments table + FK + data migration
+│   │   ├── factories/EmployeeFactory.php, DepartmentFactory.php     for tests
 │   │   └── seeders/EmployeeSeeder.php          18 demo employees, dates relative to today
-│   └── tests/Feature/EmployeeApiTest.php       acceptance tests AC1–AC6
+│   └── tests/Feature/EmployeeApiTest.php       acceptance tests AC1–AC6 + AC10 (query counts)
 │
 └── frontend/                       ← Flutter app
     ├── lib/
@@ -171,7 +174,7 @@ public function isHighlighted(): bool          // used for the JSON flag
 public function scopeHighlighted(Builder $q)   // used for ?highlighted=1 and stats
 {
     return $q->where('is_active', true)
-             ->whereDate('joining_date', '<', self::highlightCutoff()->toDateString());
+             ->where('joining_date', '<', self::highlightCutoff()->toDateString());
 }
 ```
 
@@ -194,20 +197,42 @@ GET /api/employees?status=active&sort=tenure
    ├─ routes/api.php ─────────────► EmployeeController@index
    ├─ ListEmployeesRequest ────────► validates query (bad value → 422 JSON)
    ├─ Eloquent query builder ──────► search / status / department / highlighted / sort
+   │                                  + with('department:id,name')  (eager load)
    ├─ EmployeeResource ────────────► adds years_of_service, tenure_label, is_highlighted
    └─ JSON { data: [...], meta: { count, highlight_rule } }
 ```
 
+### Data model
+
+```
+departments (id, name UNIQUE) 1 ───< employees (…, department_id FK, joining_date, is_active)
+```
+
+Departments are their own table (normalized): each name is stored once, and `Employee belongsTo Department` / `Department hasMany Employee`. The API still returns `"department": "Engineering"` as a string, so the JSON contract did not change.
+
+### ORM and performance
+
+| What | How | Proof |
+|---|---|---|
+| **No N+1 queries** | `Employee::with('department:id,name')` eager-loads departments in **one** extra query | test: the list runs **2 queries** with 10 or 50 employees |
+| **Lazy loading is an error** | `Model::shouldBeStrict()` in `AppServiceProvider` (off in production): lazy loads, unselected attributes and non-fillable writes all throw | test: a lazy `$employee->department` throws `LazyLoadingViolationException` |
+| **Only needed columns** | `select([...])` on the list; `department:id,name` on the relation | |
+| **Stats in 1 aggregate query** | `COUNT(*)` + `SUM(CASE…)` + the highlight **scope as a subquery** (the rule is reused, not re-typed); `toBase()` skips model hydration | test: stats runs **2 queries** (was 4) |
+| **Index-friendly rule** | plain `joining_date < ?` instead of `whereDate()`, which wraps the column in a function on SQLite | SQLite plan: `SEARCH employees USING COVERING INDEX employees_is_active_joining_date_index` |
+| **Indexes** | composite `(is_active, joining_date)`, `department_id`, unique `departments.name` | |
+| **Filter through the relation** | `whereRelation('department', 'name', …)` | |
+
 ### Files
 
-- **Migration**: `employees` table with a unique `employee_code` and `email`, and indexes on `department`, `is_active` and `joining_date`, the columns used for filtering.
-- **Model `Employee`**: casts `joining_date` to a date and `is_active` to a boolean. Holds the rule (above), `yearsOfService()` (days / 365.25, 1 decimal) and `tenureLabel()` ("6 yrs 4 mos").
+- **Migrations**: `create_employees_table` builds the table; `normalize_departments` creates `departments`, **migrates existing rows** (name → `department_id`), drops the old text column and adds the composite index. It is fully reversible (`migrate:rollback` restores the text column with its data).
+- **Model `Employee`**: casts `joining_date` to a date and `is_active` to a boolean. `department()` is a `belongsTo`. Holds the rule (above), `yearsOfService()` (days / 365.25, 1 decimal) and `tenureLabel()` ("6 yrs 4 mos").
+- **Model `Department`**: `employees()` is a `hasMany`.
 - **`ListEmployeesRequest`**: a FormRequest. `status ∈ {active, inactive}`, `sort ∈ {name, joining_date, -joining_date, tenure}`, `highlighted` boolean. Laravel answers 422 automatically on failure.
 - **`EmployeeResource`**: decides the public JSON shape, so DB columns are not exposed one-to-one by accident.
 - **`EmployeeController`**: `index`, `show` (route-model binding gives a 404 automatically) and `stats`. Search is case-insensitive using `LOWER(col) LIKE ?` with bound parameters, which is safe from SQL injection and works on SQLite and MySQL alike.
 - **`bootstrap/app.php`**: registers `routes/api.php` (Laravel 11+ does not include it by default). Errors under `/api/*` are rendered as JSON.
 - **CORS**: Laravel's built-in `HandleCors` middleware allows `api/*` from any origin by default, which is what the Flutter web dev server (random localhost port) needs. A test checks it.
-- **Seeder**: 18 people across 5 departments. Dates are computed **relative to today**, so the boundary examples stay correct whenever you run it.
+- **Seeder**: 18 people across 5 departments. Departments are upserted once and mapped name → id (no lookup per employee). Dates are computed **relative to today**, so the boundary examples stay correct whenever you run it.
 
 ---
 
@@ -344,6 +369,9 @@ Layout choices: **no big hero banner**. The page opens straight into a floating 
 | `test_status_department_search_and_sort`, `test_invalid_filters_return_422` | AC4 |
 | `test_show_returns_404_for_unknown_employee` | AC5 |
 | `test_stats_match_data` | AC6 |
+| `test_list_has_no_n_plus_one`, `test_filters_do_not_add_queries`, `test_show_and_stats_query_counts` | **AC10**: fixed query counts (no N+1) |
+| `test_lazy_loading_is_an_error_outside_production`, `test_department_relations` | strict mode, `belongsTo` / `hasMany` |
+| `test_stats_on_empty_database` | stats aggregate returns zeros, not nulls |
 | `test_tenure_fields`, `test_cors_allows_flutter_web` | label maths, CORS |
 
 Tests use an in-memory SQLite database (`phpunit.xml`), so your demo data is never touched.

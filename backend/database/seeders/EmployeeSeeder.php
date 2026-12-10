@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Department;
 use App\Models\Employee;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -39,6 +40,12 @@ class EmployeeSeeder extends Seeder
             ['Tanvi Bhatt',      'Office Manager',         'People',      2, 20,  false],
         ];
 
+        // Departments first: one row per name, then a name → id map (2 queries,
+        // not one lookup per employee).
+        $names = collect($rows)->pluck(2)->unique()->sort()->values();
+        Department::upsert($names->map(fn ($n) => ['name' => $n])->all(), ['name']);
+        $departmentIds = Department::whereIn('name', $names)->pluck('id', 'name');
+
         foreach ($rows as $i => [$name, $designation, $department, $years, $days, $active]) {
             $slug = strtolower(str_replace(' ', '.', $name));
 
@@ -48,7 +55,7 @@ class EmployeeSeeder extends Seeder
                     'name' => $name,
                     'email' => "{$slug}@zylu.test",
                     'designation' => $designation,
-                    'department' => $department,
+                    'department_id' => $departmentIds[$department],
                     'joining_date' => $today->copy()->subYears($years)->subDays($days)->toDateString(),
                     'is_active' => $active,
                 ],

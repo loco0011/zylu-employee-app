@@ -39,6 +39,19 @@ is_highlighted = is_active AND joining_date < (today - 5 years)
 
 ## 4. Data model
 
+```
+departments 1 ──────< employees
+(id, name)            (…, department_id → departments.id)
+```
+
+Table `departments`
+
+| Column | Type | Rules |
+|---|---|---|
+| id | bigint PK | auto |
+| name | string(80) | unique |
+| created_at / updated_at | timestamps | |
+
 Table `employees`
 
 | Column | Type | Rules |
@@ -48,12 +61,14 @@ Table `employees`
 | name | string(120) | required |
 | email | string | unique, valid email |
 | designation | string(120) | required |
-| department | string(80) | required |
+| department_id | FK → departments.id | required, indexed, `restrict` on delete |
 | joining_date | date | required, not in the future |
 | is_active | boolean | default `true` |
 | created_at / updated_at | timestamps | |
 
-Indexes: `department`, `is_active`, `joining_date`.
+Indexes: `department_id`, `joining_date`, and a composite `(is_active, joining_date)` that serves the highlight rule's `WHERE is_active = 1 AND joining_date < ?`.
+
+Eloquent relations: `Employee belongsTo Department`, `Department hasMany Employee`. Departments are a separate table (normalized) so a name is stored once and renaming is a single-row update. **The API JSON is unchanged:** `department` is still the department's name (a string).
 
 Seed data: 18 employees with joining dates **relative to today**, so the boundary cases R1–R6 always hold whenever the seeder runs.
 
@@ -164,10 +179,23 @@ Filters are sent to the API (server-side filtering), with search debounced by 35
 - [x] AC7 The Flutter app shows all employees; highlighted ones are visibly green, others are not.
 - [x] AC8 The app shows loading, error (with retry) and empty states.
 - [x] AC9 Layout works from 360 px phones to wide desktops.
+- [x] AC10 No N+1 queries: the list endpoint runs a **fixed number of queries** (2) however many employees exist; stats runs 2.
+
+## 7a. Backend performance and ORM rules
+
+| Rule | How |
+|---|---|
+| Eager-load relations | `Employee::with('department:id,name')`: 1 query for employees + 1 for their departments, never one per row |
+| Lazy loading is an error | `Model::shouldBeStrict()` outside production: lazy loading, missing attributes and silently dropped mass-assignment all throw in dev and tests |
+| Select only what the API returns | explicit `select([...])` on the list query; `show()` uses `loadMissing()` |
+| Aggregate in SQL, not PHP | stats = one `COUNT`/`SUM` query that reuses `scopeHighlighted()` as a subquery (the rule is never copied) + one query for department names |
+| Skip model hydration where models aren't needed | `toBase()` for the aggregate row, `pluck()` for names |
+| Filter through the relation | `whereRelation('department', 'name', $name)`, backed by the unique index on `departments.name` |
+| Index the hot filters | composite `(is_active, joining_date)`; `department_id`; unique `departments.name` |
 
 ## 8. Tests
 
-- Backend: `php artisan test`: feature tests for AC1–AC6, including the exact 5-year boundary (with time frozen by `Carbon::setTestNow`).
+- Backend: `php artisan test`: feature tests for AC1–AC6 and AC10, including the exact 5-year boundary (with time frozen by `Carbon::setTestNow`) and query-count assertions that prove there is no N+1.
 - Frontend: `flutter test`: model parsing, and a widget test that a highlighted card is green and a normal card is not.
 
 ## 9. Out of scope (v1)

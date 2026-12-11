@@ -123,7 +123,7 @@ void main() {
         ),
       ),
     );
-    await t.pumpAndSettle();
+    await _settle(t);
     expect(t.takeException(), isNull);
   });
 
@@ -173,7 +173,7 @@ void main() {
           ),
         ),
       );
-      await t.pumpAndSettle();
+      await _settle(t);
 
       expect(find.text('Veteran Vee'), findsOneWidget);
       expect(find.text('Newbie Nia'), findsOneWidget);
@@ -191,7 +191,7 @@ void main() {
         ),
       ),
     );
-    await t.pumpAndSettle();
+    await _settle(t);
     expect(find.text('Could not load employees'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
@@ -241,7 +241,7 @@ void main() {
           ),
         ),
       );
-      await t.pumpAndSettle();
+      await _settle(t);
     }
 
     testWidgets('a filter change refetches only the list, not the stats', (
@@ -252,12 +252,12 @@ void main() {
 
       paths.clear();
       await t.tap(find.text('Active 5+ yrs')); // stat tile → 5+ filter
-      await t.pumpAndSettle();
+      await _settle(t);
       expect(paths, ['/api/employees']); // 1 request, not 2
 
       paths.clear();
       await t.tap(find.byTooltip('Refresh')); // explicit refresh = full reload
-      await t.pumpAndSettle();
+      await _settle(t);
       expect(paths, ['/api/employees', '/api/employees/stats']);
     });
 
@@ -267,4 +267,12 @@ void main() {
       expect(find.byType(BackdropFilter), findsOneWidget); // the top bar
     });
   });
+}
+
+/// The live dots and badge sheen loop forever, so pumpAndSettle would never
+/// return. Advance far enough for every entrance / count-up to finish.
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 30; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
 }

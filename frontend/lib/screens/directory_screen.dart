@@ -8,10 +8,12 @@ import '../widgets/employee_card.dart';
 import '../widgets/employee_detail_sheet.dart';
 import '../widgets/filter_bar.dart';
 import '../widgets/glass.dart';
+import '../widgets/motion.dart';
+import '../widgets/server_dialog.dart';
 import '../widgets/stat_bar.dart';
 import '../widgets/states.dart';
 
-/// The only screen (SPEC 6.1): top bar → stats → filters → legend → grid.
+/// The only screen (SPEC 6.1): top bar → stats → filters → count → grid.
 class DirectoryScreen extends StatefulWidget {
   const DirectoryScreen({super.key, this.api});
 
@@ -26,6 +28,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   late final DirectoryController _c = DirectoryController(
     widget.api ?? EmployeeApi(),
   )..load();
+
+  /// Rows that already played their entrance animation.
+  final Set<String> _revealed = {};
 
   @override
   void dispose() {
@@ -109,6 +114,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
               message: _c.error ?? 'Unknown error',
               actionLabel: 'Retry',
               onAction: _c.load,
+              secondaryLabel: 'Server address',
+              onSecondary: () => showServerDialog(context, _c),
             ),
             top: 24,
           ),
@@ -142,26 +149,35 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         itemCount: rows,
         itemBuilder: (context, r) {
           final slice = list.skip(r * cols).take(cols).toList();
-          return _maxWidth(
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < cols; i++) ...[
-                      if (i > 0) const SizedBox(width: 14),
-                      Expanded(
-                        child: i < slice.length
-                            ? EmployeeCard(
-                                employee: slice[i],
-                                onTap: () =>
-                                    showEmployeeDetail(context, slice[i]),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
+          // Staggered entrance, once per row content and only for the rows
+          // on screen when data arrives (scrolling back doesn't replay it).
+          final rowKey = '$cols:${slice.map((e) => e.id).join(',')}';
+          final animate = r < 6 && _revealed.add(rowKey);
+          return Reveal(
+            key: ValueKey(rowKey),
+            enabled: animate,
+            delay: Duration(milliseconds: 70 * r),
+            child: _maxWidth(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < cols; i++) ...[
+                        if (i > 0) const SizedBox(width: 14),
+                        Expanded(
+                          child: i < slice.length
+                              ? EmployeeCard(
+                                  employee: slice[i],
+                                  onTap: () =>
+                                      showEmployeeDetail(context, slice[i]),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -201,17 +217,26 @@ class _TopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              color: AppColors.ink,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.diversity_3_rounded,
-              color: AppColors.yellow,
-              size: 21,
+          // Tapping the mark opens the server-address dialog.
+          Tooltip(
+            message: 'Server address',
+            child: InkWell(
+              key: const ValueKey('logo-button'),
+              customBorder: const CircleBorder(),
+              onTap: () => showServerDialog(context, c),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  color: AppColors.ink,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.diversity_3_rounded,
+                  color: AppColors.yellow,
+                  size: 21,
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -321,7 +346,7 @@ class _RoundButton extends StatelessWidget {
   }
 }
 
-/// "18 employees" + the green legend explaining the highlight.
+/// "18 employees"; the count animates when it changes.
 class _ResultHeader extends StatelessWidget {
   const _ResultHeader({required this.controller});
   final DirectoryController controller;
@@ -330,52 +355,34 @@ class _ResultHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final n = controller.employees.length;
+    final label =
+        controller.state == LoadState.error ||
+            (controller.state == LoadState.loading && n == 0)
+        ? 'Employees'
+        : '$n ${n == 1 ? 'employee' : 'employees'}'
+              '${controller.hasActiveFilters ? ' (filtered)' : ''}';
     return SizedBox(
       width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 8,
-        children: [
-          Text(
-            controller.state == LoadState.error
-                ? 'Employees'
-                : '$n ${n == 1 ? 'employee' : 'employees'}'
-                      '${controller.hasActiveFilters ? ' (filtered)' : ''}',
-            style: text.titleLarge,
+      // The count cross-fades and slides when it changes.
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.centerLeft,
+          children: [...previous, ?current],
+        ),
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, .35),
+              end: Offset.zero,
+            ).animate(anim),
+            child: child,
           ),
-          const Glass(
-            radius: AppRadii.pill,
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.highlightFill,
-                    borderRadius: BorderRadius.all(Radius.circular(5)),
-                    border: Border.fromBorderSide(
-                      BorderSide(color: AppColors.green, width: 2),
-                    ),
-                  ),
-                  child: SizedBox(width: 16, height: 16),
-                ),
-                SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    'Green = active & more than 5 years',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.greenDeep,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
+        child: Text(label, key: ValueKey(label), style: text.titleLarge),
       ),
     );
   }

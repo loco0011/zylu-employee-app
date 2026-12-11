@@ -105,9 +105,20 @@ class _StatTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '$value',
-                      style: text.headlineSmall?.copyWith(height: 1),
+                    // Counts up to the new value whenever it changes.
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: value.toDouble()),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 1100),
+                      curve: Curves.easeOutExpo,
+                      builder: (context, v, _) => Text(
+                        '${v.round()}',
+                        style: text.headlineSmall?.copyWith(
+                          height: 1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(

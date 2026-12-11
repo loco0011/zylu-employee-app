@@ -133,10 +133,11 @@ One employee in the same shape (`{ "data": {...} }`). **404** if not found.
    - Floating frosted-glass pill **top bar**: brand, refresh button, **hamburger button** that shows/hides the filter bar (mobile and desktop alike).
    - **Compact stat bar** (no big hero): Total · Active · Inactive · *Active 5+ yrs* (green).
    - **Filter bar** (toggled): search box, status chips (All / Active / Inactive / 5+ yrs ★), department dropdown, sort dropdown.
-   - **Legend**: a green swatch reading "Active & more than 5 years".
+   - **Result count** ("18 employees"); no separate legend: each green card carries its own "5+ yrs · Active" badge and the stat bar labels the green tile.
+   - **Active status**: a blinking green "live" dot in the Active pill.
    - **Employee grid**: 1 column on phones, 2 on tablets, 3 on desktop.
    - Tap a card to open a **detail sheet** with every field.
-2. **States**: loading skeleton, error card with *Retry*, empty state ("No employees match").
+2. **States**: shimmering skeleton shaped like the cards, error card with *Retry*, empty state ("No employees match").
 
 ### 6.2 Employee card
 

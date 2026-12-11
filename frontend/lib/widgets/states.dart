@@ -2,33 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'glass.dart';
+import 'motion.dart';
 
-/// Pulsing placeholder cards while the first request is in flight.
-class LoadingSkeleton extends StatefulWidget {
+/// Shimmering placeholder cards shaped like the real ones (avatar, name,
+/// pills, date) while the first request is in flight.
+class LoadingSkeleton extends StatelessWidget {
   const LoadingSkeleton({super.key, required this.columns});
   final int columns;
 
   @override
-  State<LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: Tween(begin: .45, end: 1.0).animate(_pulse),
+    return Shimmer(
       child: Column(
         children: [
           for (var r = 0; r < 3; r++)
@@ -36,18 +20,65 @@ class _LoadingSkeletonState extends State<LoadingSkeleton>
               padding: const EdgeInsets.only(bottom: 14),
               child: Row(
                 children: [
-                  for (var c = 0; c < widget.columns; c++) ...[
+                  for (var c = 0; c < columns; c++) ...[
                     if (c > 0) const SizedBox(width: 14),
-                    const Expanded(
-                      child: Glass(
-                        padding: EdgeInsets.zero,
-                        child: SizedBox(height: 150),
-                      ),
-                    ),
+                    const Expanded(child: _SkeletonCard()),
                   ],
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkeletonCard extends StatelessWidget {
+  const _SkeletonCard();
+
+  static Widget _bar(double w, double h, {double r = 8}) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(
+      color: const Color(0x1F121515),
+      borderRadius: BorderRadius.circular(r),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Glass(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _bar(46, 46, r: 23),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _bar(130, 13),
+                    const SizedBox(height: 8),
+                    _bar(90, 10),
+                  ],
+                ),
+              ),
+              _bar(62, 22, r: 11),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _bar(92, 22, r: 11),
+              const SizedBox(width: 6),
+              _bar(70, 22, r: 11),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Row(children: [_bar(110, 10), const Spacer(), _bar(48, 12)]),
         ],
       ),
     );
@@ -62,8 +93,13 @@ class MessagePanel extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.secondaryLabel,
+    this.onSecondary,
     this.iconColor = AppColors.indigo,
   });
+
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
 
   final IconData icon;
   final String title;
@@ -115,6 +151,15 @@ class MessagePanel extends StatelessWidget {
                     ),
                     shape: const StadiumBorder(),
                   ),
+                ),
+              ],
+              if (secondaryLabel != null) ...[
+                const SizedBox(height: 6),
+                TextButton.icon(
+                  onPressed: onSecondary,
+                  icon: const Icon(Icons.dns_rounded, size: 18),
+                  label: Text(secondaryLabel!),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.ink),
                 ),
               ],
             ],

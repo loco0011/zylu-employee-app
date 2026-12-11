@@ -153,12 +153,16 @@ class Pill extends StatelessWidget {
     super.key,
     required this.label,
     this.icon,
+    this.leading,
     this.background = const Color(0x99FFFFFF),
     this.foreground = AppColors.inkSoft,
   });
 
   final String label;
   final IconData? icon;
+
+  /// Custom widget in place of [icon] (e.g. an animated dot).
+  final Widget? leading;
   final Color background;
   final Color foreground;
 
@@ -173,7 +177,10 @@ class Pill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
+          if (leading != null) ...[
+            leading!,
+            const SizedBox(width: 3),
+          ] else if (icon != null) ...[
             Icon(icon, size: 13, color: foreground),
             const SizedBox(width: 4),
           ],

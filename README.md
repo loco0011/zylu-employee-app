@@ -59,7 +59,7 @@ composer install
 cp .env.example .env            # Windows PowerShell: copy .env.example .env
 php artisan key:generate
 php artisan migrate --seed      # creates database/database.sqlite (answer "yes" if asked) + 18 employees
-php artisan serve               # http://127.0.0.1:8000
+php artisan serve --host=0.0.0.0 --port=8000   # reachable from emulators AND phones
 ```
 
 Check it: open <http://127.0.0.1:8000/api/employees> in a browser. You should see JSON.
@@ -69,20 +69,21 @@ Check it: open <http://127.0.0.1:8000/api/employees> in a browser. You should se
 ```bash
 cd frontend
 flutter pub get
-flutter run -d chrome           # or: -d edge | -d windows | an Android emulator
+flutter run                     # any device: emulator, phone, Chrome, Windows
 ```
 
-| Running on | API URL used automatically |
+No configuration is needed. On start the app **finds the server by itself**, trying these addresses at once and using the first that answers:
+
+| Running on | Address found automatically |
 |---|---|
-| Chrome / Edge / Windows | `http://127.0.0.1:8000/api` |
-| Android emulator | `http://10.0.2.2:8000/api` (the emulator's alias for your PC) |
-| Real phone | Pass your PC's LAN IP, see below |
+| Android Studio emulator | `http://10.0.2.2:8000/api` (the emulator's alias for your PC) |
+| Genymotion emulator | `http://10.0.3.2:8000/api` |
+| Real phone over USB / wireless debugging | `http://127.0.0.1:8000/api` after `adb reverse tcp:8000 tcp:8000` |
+| Chrome / Edge / Windows / iOS simulator | `http://127.0.0.1:8000/api` |
 
-```bash
-# real Android phone on the same Wi-Fi:
-php artisan serve --host=0.0.0.0 --port=8000
-flutter run --dart-define=API_BASE_URL=http://192.168.1.25:8000/api
-```
+**Real phone on Wi-Fi (no cable):** tap **Server address** on the error screen (or tap the round icon at the top left) and type your PC's IP, for example `192.168.1.25`. Port `8000` and `/api` are added for you. The app checks the address before accepting it and remembers it. The phone must be on the same Wi-Fi, and Windows Firewall must allow port 8000.
+
+To bake an address into a build instead: `flutter run --dart-define=API_BASE_URL=http://192.168.1.25:8000/api`.
 
 ### Step 3: run the tests
 
@@ -313,7 +314,7 @@ Employee / EmployeeStats (plain Dart models with fromJson)
 - **Server-side filtering.** Every filter change sends a new request. Search is **debounced by 350 ms** so typing doesn't flood the API. A request counter drops slow, out-of-date responses, so results never flicker back to an older search.
 - **Injectable HTTP client.** `EmployeeApi(client: MockClient(...))` lets widget tests run the real screen without a server.
 - **Errors are readable.** If the server isn't running, the app says *"Cannot reach the API at … Is the Laravel server running?"* and offers *Retry*.
-- **Config.** `AppConfig.apiBaseUrl` reads `--dart-define=API_BASE_URL`, otherwise picks `10.0.2.2` on Android and `127.0.0.1` everywhere else.
+- **Config.** The API address is found at runtime: an address saved from the in-app **Server address** dialog, else `--dart-define=API_BASE_URL` if given, else the first of `10.0.2.2` / `10.0.3.2` / `127.0.0.1` (Android) or `127.0.0.1` / `localhost` (elsewhere) that answers. One build runs on any emulator or phone.
 
 ### Frontend performance
 
@@ -359,7 +360,9 @@ Modern **frosted-glass** look, styled after the Aumbram reference site:
 | Accent | yellow `#FFE300` (logo, star, filter-active dot) |
 | Radii | 22–32 px panels, full pills for chips and buttons |
 
-Layout choices: **no big hero banner**. The page opens straight into a floating glass top bar and a compact stat bar. The **☰ hamburger** shows or hides the search and filter panel on every screen size, and shows a yellow dot when filters are active while the panel is closed. A legend ("Green = active & more than 5 years") sits above the grid so reviewers instantly see what the colour means.
+Layout choices: **no big hero banner**. The page opens straight into a floating glass top bar and a compact stat bar. The **☰ hamburger** shows or hides the search and filter panel on every screen size, and shows a yellow dot when filters are active while the panel is closed. There is no separate legend: every green card says "5+ yrs · Active" on its own badge, and the green stat tile is labelled "Active 5+ yrs".
+
+Motion (all of it turns off when the phone's "remove animations" setting is on): the Active pill has a blinking green live dot, cards slide in with a short stagger, stat numbers count up, cards shrink slightly when pressed, the 5+ yrs badge has a light sheen every few seconds, and loading shows a shimmering skeleton shaped like the real cards. The looping animations are synced to the clock, so every dot blinks together.
 
 ---
 
@@ -440,7 +443,7 @@ No code changes are needed: the queries are portable.
 | Symptom | Fix |
 |---|---|
 | App shows "Cannot reach the API" | Start `php artisan serve` and check <http://127.0.0.1:8000/api/employees> in the browser. |
-| Android emulator can't connect | It must use `10.0.2.2` (automatic). Real phone: `serve --host=0.0.0.0` + `--dart-define` with your LAN IP, and allow port 8000 through the firewall. |
+| Emulator or phone can't connect | Start the server with `php artisan serve --host=0.0.0.0 --port=8000`. Emulators are found automatically. Real phone: run `adb reverse tcp:8000 tcp:8000`, or tap **Server address** and enter your PC's Wi-Fi IP (`ipconfig`), and allow port 8000 through the firewall. |
 | `could not find driver` | Enable `extension=pdo_sqlite` and `extension=sqlite3` in `php.ini`. |
 | `Database file ... does not exist` | `php artisan migrate --seed` and answer *yes* to create it, or create an empty `database/database.sqlite`. |
 | `No application encryption key` | `php artisan key:generate` |

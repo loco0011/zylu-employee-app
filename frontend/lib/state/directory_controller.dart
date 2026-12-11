@@ -72,6 +72,24 @@ class DirectoryController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The API address in use (null until found).
+  String? get serverUrl => _api.baseUrl;
+
+  /// Switches to the address the user typed and reloads. Throws
+  /// [ApiException] with a readable message if nothing answers there.
+  Future<void> changeServer(String input) async {
+    await _api.setServer(input);
+    _statsLoaded = false;
+    await load();
+  }
+
+  /// Back to automatic detection.
+  Future<void> resetServer() async {
+    await _api.resetServer();
+    _statsLoaded = false;
+    await load();
+  }
+
   void toggleFilters() {
     _filtersOpen = !_filtersOpen;
     notifyListeners();

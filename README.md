@@ -6,6 +6,18 @@ Built for the *Zylu: AI-Native Full-Stack Engineer (Flutter + PHP)* exercise, wi
 
 ---
 
+## Screenshots
+
+Running on a real Android phone.
+
+| All employees (no filter) | Filter: 5+ yrs ★ (active, more than 5 years) | Filter: Inactive |
+|---|---|---|
+| ![All employees](screenshots/all-employees.jpg) | ![5+ years filter](screenshots/filter-5-plus-years.jpg) | ![Inactive filter](screenshots/filter-inactive.jpg) |
+
+Green cards = active **and** more than 5 years with the organization.
+
+---
+
 ## Contents
 
 1. [What the app does](#1-what-the-app-does)
